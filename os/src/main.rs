@@ -1,12 +1,14 @@
 #![no_std]
 #![no_main]
 
+mod console;
+
 use core::arch::asm;
 use core::panic::PanicInfo;
 
 const SYSCALL_EXIT: usize = 93;
 
-fn syscall(id: usize, args: [usize; 3]) -> isize {
+pub fn syscall(id: usize, args: [usize; 3]) -> isize {
     let mut ret: isize;
     unsafe {
         asm!("ecall",
@@ -31,5 +33,6 @@ fn panic(_info: &PanicInfo) -> ! {
 
 #[no_mangle]
 extern "C" fn _start() {
+    println!("Hello, world!");
     sys_exit(9);
 }
