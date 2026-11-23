@@ -4,6 +4,10 @@
 use core::arch::global_asm;
 use core::panic::PanicInfo;
 
+#[macro_use]
+mod console;
+mod sbi;
+
 global_asm!(include_str!("entry.asm"));
 
 fn clear_bss() {
@@ -24,5 +28,6 @@ fn panic(_info: &PanicInfo) -> ! {
 #[no_mangle]
 pub fn rust_main() -> ! {
     clear_bss();
+    println!("Hello, world!");
     loop {}
 }
