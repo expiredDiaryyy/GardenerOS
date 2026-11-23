@@ -1,30 +1,10 @@
 #![no_std]
 #![no_main]
 
-mod console;
-
-use core::arch::asm;
+use core::arch::global_asm;
 use core::panic::PanicInfo;
 
-const SYSCALL_EXIT: usize = 93;
-
-pub fn syscall(id: usize, args: [usize; 3]) -> isize {
-    let mut ret: isize;
-    unsafe {
-        asm!("ecall",
-             in("x10") args[0],
-             in("x11") args[1],
-             in("x12") args[2],
-             in("x17") id,
-             lateout("x10") ret
-        );
-    }
-    ret
-}
-
-pub fn sys_exit(xstate: i32) -> isize {
-    syscall(SYSCALL_EXIT, [xstate as usize, 0, 0])
-}
+global_asm!(include_str!("entry.asm"));
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
@@ -32,7 +12,6 @@ fn panic(_info: &PanicInfo) -> ! {
 }
 
 #[no_mangle]
-extern "C" fn _start() {
-    println!("Hello, world!");
-    sys_exit(9);
+pub fn rust_main() -> ! {
+    loop {}
 }
