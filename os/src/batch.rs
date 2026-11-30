@@ -7,7 +7,7 @@ use crate::println;
 use crate::trap::TrapContext;
 
 const MAX_APP_NUM: usize = 16;
-const APP_BASE_ADDRESS: usize = 0x8040000;
+const APP_BASE_ADDRESS: usize = 0x80400000;
 const APP_SIZE_LIMIT: usize = 0x20000;
 
 struct AppManager {
@@ -117,7 +117,9 @@ struct UserStack {
     data: [u8; USER_STACK_SIZE],
 }
 
+#[unsafe(link_section = ".bss.stack")]
 static KERNEL_STACK: KernelStack = KernelStack { data: [0; KERNEL_STACK_SIZE] };
+#[unsafe(link_section = ".bss.stack")]
 static USER_STACK: UserStack = UserStack { data: [0; USER_STACK_SIZE] };
 
 impl KernelStack {
