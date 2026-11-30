@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod batch;
 #[macro_use]
 mod console;
 mod lang_items;
