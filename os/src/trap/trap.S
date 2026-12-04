@@ -45,7 +45,9 @@ __alltraps:
 __restore:
     # case1: start running app by __restore
     # case2: back to U after handling trap
-    mv sp, a0
+    # 任务切换进入 __restore 时，sp 已经指向该任务内核栈上的 TrapContext，
+    # 因此这里不再需要 mv sp, a0
+    # mv sp, a0
     # now sp->kernel stack(after allocated), sscratch->user stack
     # restore sstatus/sepc
     ld t0, 32*8(sp)
