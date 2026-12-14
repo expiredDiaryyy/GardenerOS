@@ -37,6 +37,7 @@ pub fn rust_main() -> ! {
     clear_bss();
     println!("[Kernel] Hello, world!");
     mm::init();
+    mm::remap_test();
     trap::init();
     loader::load_apps();
     trap::enable_timer_interrupt();
