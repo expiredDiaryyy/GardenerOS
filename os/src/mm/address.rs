@@ -2,6 +2,8 @@ use core::fmt::{self, Debug, Formatter};
 
 use crate::config::{PAGE_SIZE, PAGE_SIZE_BITS};
 
+use super::PageTableEntry;
+
 #[repr(C)]
 #[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub struct PhysAddr(pub usize);
@@ -152,6 +154,10 @@ impl VirtPageNum {
 }
 
 impl PhysPageNum {
+    pub fn get_pte_array(&self) -> &'static mut [PageTableEntry] {
+        let pa: PhysAddr = (*self).into();
+        unsafe { core::slice::from_raw_parts_mut(pa.0 as *mut PageTableEntry, 512) }
+    }
     pub fn get_bytes_array(&self) -> &'static mut [u8] {
         let pa: PhysAddr = (*self).into();
         unsafe { core::slice::from_raw_parts_mut(pa.0 as *mut u8, 4096) }
