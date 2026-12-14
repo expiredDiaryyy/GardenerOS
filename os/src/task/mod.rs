@@ -2,11 +2,12 @@ mod context;
 mod switch;
 mod task;
 
-use core::cell::RefCell;
+use alloc::vec::Vec;
 use lazy_static::*;
 
-use crate::config::MAX_APP_NUM;
-use crate::loader::{get_num_app, init_app_cx};
+use crate::loader::{get_app_data, get_num_app};
+use crate::sync::UPSafeCell;
+use crate::trap::TrapContext;
 use switch::__switch;
 use task::{TaskControlBlock, TaskStatus};
 
@@ -14,66 +15,63 @@ pub use context::TaskContext;
 
 pub struct TaskManager {
     num_app: usize,
-    inner: RefCell<TaskManagerInner>,
+    inner: UPSafeCell<TaskManagerInner>,
 }
 
 struct TaskManagerInner {
-    tasks: [TaskControlBlock; MAX_APP_NUM],
+    tasks: Vec<TaskControlBlock>,
     current_task: usize,
 }
 
-unsafe impl Sync for TaskManager {}
-
 lazy_static! {
     pub static ref TASK_MANAGER: TaskManager = {
+        println!("init TASK_MANAGER");
         let num_app = get_num_app();
-        let mut tasks = [
-            TaskControlBlock {
-                task_cx_ptr: 0,
-                task_status: TaskStatus::UnInit,
-            };
-            MAX_APP_NUM
-        ];
-        for (i, task) in tasks.iter_mut().enumerate().take(num_app) {
-            task.task_cx_ptr = init_app_cx(i) as *const _ as usize;
-            task.task_status = TaskStatus::Ready;
+        println!("num_app = {}", num_app);
+        let mut tasks: Vec<TaskControlBlock> = Vec::new();
+        for i in 0..num_app {
+            tasks.push(TaskControlBlock::new(get_app_data(i), i));
         }
         TaskManager {
             num_app,
-            inner: RefCell::new(TaskManagerInner {
-                tasks,
-                current_task: 0,
-            }),
+            inner: unsafe {
+                UPSafeCell::new(TaskManagerInner {
+                    tasks,
+                    current_task: 0,
+                })
+            },
         }
     };
 }
 
 impl TaskManager {
-    // 第一次切换到第 0 个任务，此后不再返回
-    fn run_first_task(&self) {
-        self.inner.borrow_mut().tasks[0].task_status = TaskStatus::Running;
-        let next_task_cx_ptr2 = self.inner.borrow().tasks[0].get_task_cx_ptr2();
-        let _unused: usize = 0;
+    fn run_first_task(&self) -> ! {
+        let next_task_cx_ptr = {
+            let mut inner = self.inner.exclusive_access();
+            inner.tasks[0].task_status = TaskStatus::Running;
+            &inner.tasks[0].task_cx as *const TaskContext
+        };
+        let mut _unused = TaskContext::zero_init();
         unsafe {
-            __switch(&_unused as *const _, next_task_cx_ptr2);
+            __switch(&mut _unused as *mut _, next_task_cx_ptr);
         }
+        panic!("unreachable in run_first_task!");
     }
 
     fn mark_current_suspended(&self) {
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.inner.exclusive_access();
         let current = inner.current_task;
         inner.tasks[current].task_status = TaskStatus::Ready;
     }
 
     fn mark_current_exited(&self) {
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.inner.exclusive_access();
         let current = inner.current_task;
         inner.tasks[current].task_status = TaskStatus::Exited;
     }
 
-    // 从当前任务的下一个开始，环形查找一个 Ready 的任务
     fn find_next_task(&self) -> Option<usize> {
-        let inner = self.inner.borrow();
+        let inner = self.inner.exclusive_access();
         let current = inner.current_task;
         (current + 1..current + self.num_app + 1)
             .map(|id| id % self.num_app)
@@ -82,19 +80,32 @@ impl TaskManager {
 
     fn run_next_task(&self) {
         if let Some(next) = self.find_next_task() {
-            let mut inner = self.inner.borrow_mut();
-            let current = inner.current_task;
-            inner.tasks[next].task_status = TaskStatus::Running;
-            inner.current_task = next;
-            let current_task_cx_ptr2 = inner.tasks[current].get_task_cx_ptr2();
-            let next_task_cx_ptr2 = inner.tasks[next].get_task_cx_ptr2();
-            core::mem::drop(inner);
+            let (current_task_cx_ptr, next_task_cx_ptr) = {
+                let mut inner = self.inner.exclusive_access();
+                let current = inner.current_task;
+                inner.tasks[next].task_status = TaskStatus::Running;
+                inner.current_task = next;
+                (
+                    &mut inner.tasks[current].task_cx as *mut TaskContext,
+                    &inner.tasks[next].task_cx as *const TaskContext,
+                )
+            };
             unsafe {
-                __switch(current_task_cx_ptr2, next_task_cx_ptr2);
+                __switch(current_task_cx_ptr, next_task_cx_ptr);
             }
         } else {
             panic!("All applications completed!");
         }
+    }
+
+    fn get_current_token(&self) -> usize {
+        let inner = self.inner.exclusive_access();
+        inner.tasks[inner.current_task].get_user_token()
+    }
+
+    fn get_current_trap_cx(&self) -> &'static mut TrapContext {
+        let inner = self.inner.exclusive_access();
+        inner.tasks[inner.current_task].get_trap_cx()
     }
 }
 
@@ -114,14 +125,20 @@ fn mark_current_exited() {
     TASK_MANAGER.mark_current_exited();
 }
 
-// 当前任务主动让出 CPU
 pub fn suspend_current_and_run_next() {
     mark_current_suspended();
     run_next_task();
 }
 
-// 当前任务退出，切换到下一个任务
 pub fn exit_current_and_run_next() {
     mark_current_exited();
     run_next_task();
+}
+
+pub fn current_user_token() -> usize {
+    TASK_MANAGER.get_current_token()
+}
+
+pub fn current_trap_cx() -> &'static mut TrapContext {
+    TASK_MANAGER.get_current_trap_cx()
 }

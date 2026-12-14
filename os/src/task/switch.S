@@ -1,37 +1,31 @@
 .altmacro
+
 .macro SAVE_SN n
-    sd s\n, (\n+1)*8(sp)
+    sd s\n, (\n+2)*8(a0)
 .endm
+
 .macro LOAD_SN n
-    ld s\n, (\n+1)*8(sp)
+    ld s\n, (\n+2)*8(a1)
 .endm
 
     .section .text
     .globl __switch
 __switch:
-    # __switch(
-    #     current_task_cx_ptr2: &*const TaskContext,
-    #     next_task_cx_ptr2: &*const TaskContext
-    # )
-    # 在当前栈上分配 TaskContext 的空间，并把栈顶指针写到 *a0
-    addi sp, sp, -13*8
-    sd sp, 0(a0)
-    # 保存 ra 和 s0~s11
-    sd ra, 0(sp)
+    # __switch(current_task_cx_ptr: *mut TaskContext, next_task_cx_ptr: *const TaskContext)
+    # 保存当前任务的 sp、ra 和 s0~s11
+    sd sp, 8(a0)
+    sd ra, 0(a0)
     .set n, 0
     .rept 12
         SAVE_SN %n
         .set n, n + 1
     .endr
-    # 切换到下一个任务的 TaskContext
-    ld sp, 0(a1)
-    # 恢复下一个任务的 ra 和 s0~s11
-    ld ra, 0(sp)
+    # 恢复下一个任务的 ra、s0~s11 和 sp
+    ld ra, 0(a1)
     .set n, 0
     .rept 12
         LOAD_SN %n
         .set n, n + 1
     .endr
-    # 弹掉 TaskContext，sp 指向该任务内核栈上的 TrapContext
-    addi sp, sp, 13*8
+    ld sp, 8(a1)
     ret
