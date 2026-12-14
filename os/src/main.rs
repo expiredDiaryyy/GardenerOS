@@ -11,6 +11,7 @@ mod lang_items;
 mod loader;
 mod mm;
 mod sbi;
+mod sync;
 mod syscall;
 mod task;
 mod timer;
